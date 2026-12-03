@@ -54,6 +54,8 @@ export async function resolveUserPermissions(user) {
 }
 
 export async function authenticate(req, res, next) {
+  res.setHeader("Cache-Control", "no-store");
+
   try {
     const authHeader = req.headers.authorization;
     const token = authHeader && authHeader.startsWith("Bearer ") ? authHeader.split(" ")[1] : null;

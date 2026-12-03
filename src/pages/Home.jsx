@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight,
   Star
@@ -282,15 +282,26 @@ export default function Home({ onOpenDemo }) {
           </div>
 
           {/* Course Grid */}
-          <div className="course-grid" style={{
+          <motion.div layout className="course-grid" style={{
             display: "grid",
             gridTemplateColumns: "repeat(auto-fill, minmax(min(330px, 100%), 1fr))",
             gap: "24px"
           }}>
-            {filteredCourses.map((course) => (
-              <CourseCard key={course.id} course={course} onOpenDemo={onOpenDemo} />
-            ))}
-          </div>
+            <AnimatePresence mode="popLayout">
+              {filteredCourses.map((course, index) => (
+                <motion.div
+                  key={course.id}
+                  layout
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? undefined : { opacity: 0, y: -8 }}
+                  transition={{ duration: shouldReduceMotion ? 0 : 0.28, delay: shouldReduceMotion ? 0 : Math.min(index * 0.035, 0.21) }}
+                >
+                  <CourseCard course={course} onOpenDemo={onOpenDemo} />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          </motion.div>
         </div>
       </ScrollReveal>
 

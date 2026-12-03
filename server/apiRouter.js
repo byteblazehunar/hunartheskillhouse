@@ -1941,9 +1941,26 @@ router.delete("/courses/:id/resources/:resourceId", authenticate, requireRole(["
   }
 });
 
+router.get("/admin/courses", authenticate, requireRole(["admin"]), async (req, res) => {
+  try {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json(await getAllCourses());
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to load the course catalog." });
+  }
+});
+
 router.get("/courses", async (req, res) => {
-  const courses = await getAllCourses();
-  res.json(courses);
+  try {
+    const courses = await getAllCourses();
+    res.json(courses.map((course) => {
+      const publicCourse = { ...course };
+      delete publicCourse.resources;
+      return publicCourse;
+    }));
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to load the course catalog." });
+  }
 });
 
 router.post("/courses", authenticate, requireRole(["admin"]), async (req, res) => {
@@ -2051,9 +2068,22 @@ router.delete("/batches/:id", authenticate, requireRole(["admin"]), async (req, 
 // 6B. TIMETABLE
 // ══════════════════════════════════════════════
 router.get("/timetable", authenticate, requirePermission("timetable.view"), async (req, res) => {
-  const { batch } = req.query;
-  const list = await getTimetable(batch);
-  res.json(list);
+  try {
+    const { batch } = req.query;
+    let list = await getTimetable(batch);
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const scope = await getTeachingScope(req.user);
+      if (batch && !isInTeachingScope(scope, batch)) {
+        return res.status(403).json({ success: false, message: "You can only view schedules for your assigned batches." });
+      }
+      if (!batch) {
+        list = list.filter((item) => isInTeachingScope(scope, item.batch));
+      }
+    }
+    res.json(list);
+  } catch {
+    res.status(500).json({ success: false, message: "Error loading timetable." });
+  }
 });
 
 router.post("/timetable", authenticate, requireRole(["admin", "teacher"]), async (req, res) => {
@@ -2061,6 +2091,12 @@ router.post("/timetable", authenticate, requireRole(["admin", "teacher"]), async
     const { course, batch, day, time, subject, teacher, room } = req.body;
     if (!course || !batch || !day || !time || !subject) {
       return res.status(400).json({ success: false, message: "Course, batch, day, time, and subject are required." });
+    }
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const scope = await getTeachingScope(req.user);
+      if (!isInTeachingScope(scope, batch)) {
+        return res.status(403).json({ success: false, message: "You can only schedule classes for your assigned batches." });
+      }
     }
     const item = await createTimetableItem({ course, batch, day, time, subject, teacher: teacher || "", room: room || "" });
     await logAction(req.user.name, req.user.role, "CREATE_TIMETABLE", "Timetable", `${batch} - ${day}`);
@@ -2073,6 +2109,14 @@ router.post("/timetable", authenticate, requireRole(["admin", "teacher"]), async
 router.put("/timetable/:id", authenticate, requireRole(["admin", "teacher"]), async (req, res) => {
   try {
     const { id } = req.params;
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const scope = await getTeachingScope(req.user);
+      const existing = (await getTimetable()).find((item) => String(item._id || item.id) === String(id));
+      const targetBatch = req.body?.batch || existing?.batch;
+      if (!existing || !isInTeachingScope(scope, existing.batch) || !isInTeachingScope(scope, targetBatch)) {
+        return res.status(403).json({ success: false, message: "You can only edit schedules for your assigned batches." });
+      }
+    }
     const updated = await updateTimetableItem(id, req.body);
     await logAction(req.user.name, req.user.role, "UPDATE_TIMETABLE", "Timetable", id);
     res.json({ success: true, message: "Timetable slot updated successfully.", item: updated });
@@ -2095,7 +2139,7 @@ router.delete("/timetable/:id", authenticate, requireRole(["admin"]), async (req
 // ══════════════════════════════════════════════
 // 7. ATTENDANCE WORKFLOWS
 // ══════════════════════════════════════════════
-router.get("/attendance", authenticate, async (req, res) => {
+router.get("/attendance", authenticate, requirePermission(["attendance.student_view", "attendance.summaries_view"]), async (req, res) => {
   try {
     const { batch, date } = req.query;
     if (!batch || !date) {
@@ -2151,9 +2195,24 @@ router.post("/attendance", authenticate, requireRole(["admin", "teacher"]), asyn
   }
 });
 
-router.get("/attendance/student/:studentId", authenticate, enforceStudentAccess, async (req, res) => {
+router.get(
+  "/attendance/student/:studentId",
+  authenticate,
+  (req, res, next) => {
+    if (req.user.role === "student") return enforceStudentAccess(req, res, next);
+    if (hasAdministratorRole(req.user) || hasTeacherRole(req.user)) return next();
+    return requirePermission(["attendance.student_view", "attendance.summaries_view"])(req, res, next);
+  },
+  async (req, res) => {
   try {
     const { studentId } = req.params;
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const student = await getStudentByStudentId(studentId);
+      const scope = await getTeachingScope(req.user);
+      if (!student || !isInTeachingScope(scope, student.batch)) {
+        return res.status(403).json({ success: false, message: "You can only view attendance for students in your assigned batches." });
+      }
+    }
     const history = await getStudentAttendance(studentId);
     const total = history.length;
     const presentCount = history.filter((h) => h.status === "present").length;
@@ -2175,21 +2234,37 @@ router.get("/attendance/student/:studentId", authenticate, enforceStudentAccess,
 // 8. ASSIGNMENTS & SUBMISSIONS
 // ══════════════════════════════════════════════
 router.get("/assignments", authenticate, async (req, res) => {
-  const { batch } = req.query;
-  let assignments = await getAllAssignments(batch);
-  if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
-    const scope = await getTeachingScope(req.user);
-    if (batch && !isInTeachingScope(scope, batch)) {
-      return res.status(403).json({ success: false, message: "You can only view assignments for your assigned batches." });
+  try {
+    const { batch } = req.query;
+    let assignments;
+    if (req.user.role === "student") {
+      const student = await getStudentByStudentId(req.user.assignedId);
+      if (!student) return res.status(404).json({ success: false, message: "Student profile not found." });
+      if (!student.batch) return res.json([]);
+      if (batch && normalizeAssignment(batch) !== normalizeAssignment(student.batch)) {
+        return res.status(403).json({ success: false, message: "You can only view assignments for your own batch." });
+      }
+      assignments = await getAllAssignments(student.batch);
+    } else {
+      assignments = await getAllAssignments(batch);
     }
-    if (!batch) {
-      const allowedBatches = new Set(scope.batches.map((item) => normalizeAssignment(item.name)));
-      assignments = assignments.filter((assignment) =>
-        assignment.batch === "All Batches" || allowedBatches.has(normalizeAssignment(assignment.batch))
-      );
+
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const scope = await getTeachingScope(req.user);
+      if (batch && !isInTeachingScope(scope, batch)) {
+        return res.status(403).json({ success: false, message: "You can only view assignments for your assigned batches." });
+      }
+      if (!batch) {
+        const allowedBatches = new Set(scope.batches.map((item) => normalizeAssignment(item.name)));
+        assignments = assignments.filter((assignment) =>
+          assignment.batch === "All Batches" || allowedBatches.has(normalizeAssignment(assignment.batch))
+        );
+      }
     }
+    res.json(assignments);
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to load assignments." });
   }
-  res.json(assignments);
 });
 
 router.post("/assignments", authenticate, requireRole(["admin", "teacher"]), async (req, res) => {
@@ -2530,17 +2605,53 @@ router.delete("/leads/:id", authenticate, requirePermission("inquiries.edit"), a
 // ══════════════════════════════════════════════
 // 13. SITE SETTINGS
 // ══════════════════════════════════════════════
-router.get("/settings", async (req, res) => {
-  const settings = await readSettings();
-  res.json(settings);
+function getPublicSettings(settings) {
+  return {
+    instituteName: settings.instituteName,
+    phone: settings.phone,
+    announcementActive: settings.announcementActive,
+    announcementText: settings.announcementText
+  };
+}
+
+router.get("/settings", async (_req, res) => {
+  try {
+    const settings = await readSettings();
+    res.setHeader("Cache-Control", "public, max-age=60, stale-while-revalidate=300");
+    res.json(getPublicSettings(settings));
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to load public settings." });
+  }
 });
 
 router.put("/settings", authenticate, requireRole(["admin"]), async (req, res) => {
-  const current = await readSettings();
-  const updated = { ...current, ...req.body };
-  await fs.writeFile(path.join(DATA_DIR, "settings.json"), JSON.stringify(updated, null, 2));
-  await logAction(req.user.name, req.user.role, "UPDATE_SETTINGS", "Settings", "SiteConfig");
-  res.json({ success: true, settings: updated });
+  try {
+    const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+    const allowedFields = {
+      instituteName: (value) => typeof value === "string" && value.trim().length > 0 && value.trim().length <= 120,
+      phone: (value) => typeof value === "string" && value.trim().length <= 40,
+      announcementActive: (value) => typeof value === "boolean",
+      announcementText: (value) => typeof value === "string" && value.length <= 500
+    };
+    const updates = {};
+    for (const [key, value] of Object.entries(body)) {
+      if (!allowedFields[key] || !allowedFields[key](value)) {
+        return res.status(400).json({ success: false, message: `Invalid setting: ${key}.` });
+      }
+      updates[key] = typeof value === "string" ? value.trim() : value;
+    }
+    if (!Object.keys(updates).length) {
+      return res.status(400).json({ success: false, message: "Provide at least one valid setting." });
+    }
+
+    const current = await readSettings();
+    const updated = { ...current, ...updates };
+    await fs.writeFile(path.join(DATA_DIR, "settings.json"), JSON.stringify(updated, null, 2));
+    await logAction(req.user.name, req.user.role, "UPDATE_SETTINGS", "Settings", "SiteConfig");
+    res.json({ success: true, settings: getPublicSettings(updated) });
+  } catch {
+    res.status(500).json({ success: false, message: "Unable to update site settings." });
+  }
 });
 
 // ══════════════════════════════════════════════
@@ -2640,9 +2751,19 @@ router.delete(
 router.get("/submissions", authenticate, requireRole(["admin", "teacher"]), async (req, res) => {
   try {
     const { assignmentId } = req.query;
-    const list = await getAllSubmissions(assignmentId);
+    let list = await getAllSubmissions(assignmentId);
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const scope = await getTeachingScope(req.user);
+      const allowedBatches = new Set(scope.batches.map((batch) => normalizeAssignment(batch.name)));
+      const allowedStudentIds = new Set(
+        (await getAllStudents())
+          .filter((student) => allowedBatches.has(normalizeAssignment(student.batch)))
+          .map((student) => String(student.studentId))
+      );
+      list = list.filter((submission) => allowedStudentIds.has(String(submission.studentId)));
+    }
     res.json(list);
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: "Error loading submissions." });
   }
 });
@@ -2650,13 +2771,38 @@ router.get("/submissions", authenticate, requireRole(["admin", "teacher"]), asyn
 router.patch("/submissions/:id/grade", authenticate, requireRole(["admin", "teacher"]), async (req, res) => {
   try {
     const { id } = req.params;
-    const { marks, feedback } = req.body;
-    const updated = await gradeSubmission(id, marks, feedback);
+    const { marks, feedback = "" } = req.body || {};
+    const numericMarks = Number(marks);
+    if (marks === undefined || marks === null || marks === "" || !Number.isFinite(numericMarks) || numericMarks < 0 || typeof feedback !== "string" || feedback.length > 2000) {
+      return res.status(400).json({ success: false, message: "Enter valid marks and feedback of at most 2,000 characters." });
+    }
+
+    const submission = (await getAllSubmissions()).find((item) => String(item._id || item.id) === String(id));
+    if (!submission) return res.status(404).json({ success: false, message: "Submission not found." });
+    const assignment = (await getAllAssignments()).find((item) => String(item._id || item.id) === String(submission.assignmentId));
+    if (assignment && Number.isFinite(Number(assignment.maxMarks)) && numericMarks > Number(assignment.maxMarks)) {
+      return res.status(400).json({ success: false, message: "Marks cannot exceed the assignment maximum." });
+    }
+
+    if (hasTeacherRole(req.user) && !hasAdministratorRole(req.user)) {
+      const student = await getStudentByStudentId(submission.studentId);
+      const scope = await getTeachingScope(req.user);
+      if (
+        !student ||
+        !assignment ||
+        !isInTeachingScope(scope, student.batch) ||
+        (assignment.batch !== "All Batches" && !isInTeachingScope(scope, assignment.batch))
+      ) {
+        return res.status(403).json({ success: false, message: "You can only grade submissions from your assigned batches." });
+      }
+    }
+
+    const updated = await gradeSubmission(id, numericMarks, feedback.trim());
     if (!updated) return res.status(404).json({ success: false, message: "Submission not found." });
 
-    await logAction(req.user.name, req.user.role, "GRADE_SUBMISSION", "Submission", id, `Awarded ${marks} marks`);
+    await logAction(req.user.name, req.user.role, "GRADE_SUBMISSION", "Submission", id, `Awarded ${numericMarks} marks`);
     res.json({ success: true, message: "Submission graded successfully.", submission: updated });
-  } catch (error) {
+  } catch {
     res.status(500).json({ success: false, message: "Error grading submission." });
   }
 });
@@ -2677,15 +2823,15 @@ router.get(
       let allowed = isSuper;
       if (!allowed) {
         if (type === "students") {
-          allowed = userPerms.includes("students.export") || userPerms.includes("reports.students_view") || userPerms.includes("reports.export");
+          allowed = userPerms.includes("students.export") || userPerms.includes("reports.export");
         } else if (type === "staff") {
-          allowed = userPerms.includes("staff.export") || userPerms.includes("reports.staff_view") || userPerms.includes("reports.export");
+          allowed = userPerms.includes("staff.export") || userPerms.includes("reports.export");
         } else if (type === "leads") {
-          allowed = userPerms.includes("inquiries.export") || userPerms.includes("reports.inquiries_view") || userPerms.includes("reports.export");
+          allowed = userPerms.includes("inquiries.export") || userPerms.includes("reports.export");
         } else if (type === "fees") {
-          allowed = userPerms.includes("fees.reports_export") || userPerms.includes("reports.fees_view");
+          allowed = userPerms.includes("fees.reports_export") || userPerms.includes("reports.export");
         } else if (type === "attendance") {
-          allowed = userPerms.includes("attendance.reports_export") || userPerms.includes("reports.attendance_view") || userPerms.includes("reports.export");
+          allowed = userPerms.includes("attendance.reports_export") || userPerms.includes("reports.export");
         }
       }
 

@@ -382,7 +382,7 @@ export default function AdminPortal() {
         fetch("/api/admin/users", { headers }).catch(() => null),
         fetch("/api/students", { headers }).catch(() => null),
         fetch("/api/staff", { headers }).catch(() => null),
-        fetch("/api/courses").catch(() => null),
+        fetch("/api/admin/courses", { headers }).catch(() => null),
         fetch("/api/batches", { headers }).catch(() => null),
         fetch("/api/leads", { headers }).catch(() => null),
         fetch("/api/announcements", { headers }).catch(() => null),
@@ -1624,8 +1624,8 @@ export default function AdminPortal() {
       style={{
         display: "flex",
         minHeight: "100vh",
-        backgroundColor: "#101413",
-        color: "#e9efeb",
+        backgroundColor: "var(--color-bg)",
+        color: "var(--color-text-primary)",
         fontFamily: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
         position: "relative"
       }}

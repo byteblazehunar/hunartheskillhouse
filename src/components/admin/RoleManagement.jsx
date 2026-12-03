@@ -65,7 +65,7 @@ export default function RoleManagement({ authToken, onToast, currentUser }) {
   const authHeaders = useMemo(() => {
     return {
       "Content-Type": "application/json",
-      Authorization: authToken ? `Bearer ${authToken}` : "Bearer demo-token-admin"
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {})
     };
   }, [authToken]);
 

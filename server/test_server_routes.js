@@ -233,6 +233,39 @@ test("Express serves the API and client-side portal routes", async (t) => {
   const privateLeadsResponse = await fetch(`${baseUrl}/api/leads`);
   assert.equal(privateLeadsResponse.status, 401);
 
+  const privateCourseCatalogResponse = await fetch(`${baseUrl}/api/admin/courses`);
+  assert.equal(privateCourseCatalogResponse.status, 401);
+  assert.equal(privateCourseCatalogResponse.headers.get("cache-control"), "no-store");
+
+  const originalReadyState = mongoose.connection.readyState;
+  const originalCourseFind = Course.find;
+  mongoose.connection.readyState = 1;
+  Course.find = () => ({
+    lean: async () => [{ _id: "public-course", title: "Public catalog test", resources: [{ url: "private-resource" }] }]
+  });
+  try {
+    const publicCourseCatalogResponse = await fetch(`${baseUrl}/api/courses`);
+    assert.equal(publicCourseCatalogResponse.status, 200);
+    const publicCourses = await publicCourseCatalogResponse.json();
+    assert.equal(publicCourses[0].title, "Public catalog test");
+    assert.ok(publicCourses.every((course) => !Object.hasOwn(course, "resources")), "public catalog must not expose private course resources");
+  } finally {
+    Course.find = originalCourseFind;
+    mongoose.connection.readyState = originalReadyState;
+  }
+
+  const publicSettingsResponse = await fetch(`${baseUrl}/api/settings`);
+  assert.equal(publicSettingsResponse.status, 200);
+  const publicSettings = await publicSettingsResponse.json();
+  assert.deepEqual(Object.keys(publicSettings).sort(), ["announcementActive", "announcementText", "instituteName", "phone"].sort());
+
+  const privateSettingsUpdateResponse = await fetch(`${baseUrl}/api/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ announcementText: "unauthorized update" })
+  });
+  assert.equal(privateSettingsUpdateResponse.status, 401);
+
   for (const endpoint of ["/api/auth/me", "/api/admin/overview", "/api/admin/users"]) {
     const response = await fetch(`${baseUrl}${endpoint}`);
     assert.equal(response.status, 401, `${endpoint} should reach Express and require authentication`);
@@ -285,14 +318,19 @@ test("Express serves the API and client-side portal routes", async (t) => {
   });
   assert.equal(courseResponse.status, 200);
   const courseHtml = await courseResponse.text();
-  assert.match(courseHtml, /<title>Diploma in Digital Marketing Course in Ludhiana \| Hunar<\/title>/);
-  assert.match(courseHtml, /rel="canonical" href="https:\/\/www\.hunar\.courses\/course\/diploma-in-digital-marketing"/);
+  assert.match(courseHtml, /<title>Diploma in Digital Marketing Course \| Hunar Ludhiana<\/title>/);
+  assert.match(courseHtml, /rel="canonical" href="https:\/\/hunar\.courses\/course\/diploma-in-digital-marketing"/);
   assert.match(courseHtml, /"@type":"Course"/);
 
   for (const asset of ["/robots.txt", "/sitemap.xml", "/llms.txt"]) {
     const response = await fetch(`${baseUrl}${asset}`);
     assert.equal(response.status, 200, `${asset} should be served from the production build`);
   }
+  const robotsResponse = await fetch(`${baseUrl}/robots.txt`);
+  const robotsPolicy = await robotsResponse.text();
+  assert.match(robotsPolicy, /Disallow: \/api\//);
+  assert.match(robotsPolicy, /Disallow: \/portal\//);
+  assert.match(robotsPolicy, /Sitemap: https:\/\/hunar\.courses\/sitemap\.xml/);
 
   const missingApiResponse = await fetch(`${baseUrl}/api/not-a-route`);
   assert.equal(missingApiResponse.status, 404);
