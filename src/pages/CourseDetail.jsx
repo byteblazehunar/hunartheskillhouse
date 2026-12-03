@@ -1,12 +1,10 @@
-import React, { useState } from "react";
+import React from "react";
 import { useParams, Link, Navigate } from "react-router-dom";
 import {
   Clock,
   Award,
   CheckCircle2,
-  ArrowRight,
-  ChevronDown,
-  ChevronUp
+  ArrowRight
 } from "lucide-react";
 import usePublicCatalog from "../hooks/usePublicCatalog";
 import { siteConfig } from "../data/siteConfig";
@@ -16,8 +14,6 @@ export default function CourseDetail({ onOpenDemo }) {
   const { slug } = useParams();
   const { courses, loadingCourses } = usePublicCatalog();
   const course = courses.find((c) => c.slug === slug);
-  const [openModule, setOpenModule] = useState(0);
-
   if (!course) {
     if (loadingCourses) {
       return <div className="section container" role="status">Loading course details…</div>;
@@ -187,87 +183,36 @@ export default function CourseDetail({ onOpenDemo }) {
                   </p>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {course.curriculum.map((mod, idx) => {
-                      const isOpen = openModule === idx;
-                      return (
-                        <div
-                          key={idx}
-                          style={{
-                            border: "1px solid",
-                            borderColor: isOpen ? "var(--color-brand-border)" : "var(--color-border)",
-                            borderRadius: "var(--radius-md)",
-                            backgroundColor: isOpen ? "var(--color-brand-subtle-bg)" : "var(--color-surface)",
-                            overflow: "hidden",
-                            transition: "all var(--transition-fast)"
-                          }}
-                        >
-                          <button
-                            onClick={() => setOpenModule(isOpen ? -1 : idx)}
-                            style={{
-                              width: "100%",
-                              padding: "14px 18px",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              background: "none",
-                              border: "none",
-                              color: "var(--color-text-primary)",
-                              textAlign: "left",
-                              cursor: "pointer",
-                              fontSize: "0.95rem",
-                              fontWeight: "600"
-                            }}
-                          >
-                            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <span style={{
-                                fontSize: "0.7rem",
-                                fontWeight: "700",
-                                background: "var(--color-brand-subtle-bg)",
-                                color: "var(--color-brand-text)",
-                                padding: "2px 8px",
-                                borderRadius: "var(--radius-sm)",
-                                border: "1px solid var(--color-brand-border)"
-                              }}>
-                                {mod.module}
-                              </span>
-                              <span>{mod.title}</span>
-                            </div>
-                            {isOpen
-                              ? <ChevronUp size={16} color="var(--color-brand-text)" />
-                              : <ChevronDown size={16} color="var(--color-text-muted)" />
-                            }
-                          </button>
-
-                          {isOpen && (
-                            <div style={{
-                              padding: "0 18px 16px 18px",
-                              borderTop: "1px solid var(--color-border)"
-                            }}>
-                              <ul style={{
-                                listStyle: "none",
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: "6px",
-                                paddingTop: "12px"
-                              }}>
-                                {mod.topics.map((t, ti) => (
-                                  <li key={ti} style={{
-                                    display: "flex",
-                                    alignItems: "flex-start",
-                                    gap: "8px",
-                                    fontSize: "0.88rem",
-                                    color: "var(--color-text-secondary)"
-                                  }}>
-                                    <span style={{ color: "var(--color-brand)" }}>•</span>
-                                    <span>{t}</span>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                    {course.curriculum.map((mod, idx) => (
+                      <div
+                        key={`${mod.module}-${idx}`}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: "10px",
+                          padding: "14px 18px",
+                          border: "1px solid var(--color-border)",
+                          borderRadius: "var(--radius-md)",
+                          backgroundColor: "var(--color-surface)"
+                        }}
+                      >
+                        <span style={{
+                          flexShrink: 0,
+                          fontSize: "0.7rem",
+                          fontWeight: "700",
+                          background: "var(--color-brand-subtle-bg)",
+                          color: "var(--color-brand-text)",
+                          padding: "2px 8px",
+                          borderRadius: "var(--radius-sm)",
+                          border: "1px solid var(--color-brand-border)"
+                        }}>
+                          {mod.module}
+                        </span>
+                        <span style={{ color: "var(--color-text-primary)", fontSize: "0.95rem", fontWeight: "600" }}>
+                          {mod.title}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
