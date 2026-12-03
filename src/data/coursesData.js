@@ -432,11 +432,7 @@ role: "Teacher — Video Editing & Motion Graphics",
       {
         module: "Module 4",
         title: "Short-Form Retention & Showreel Production",
-        topics: [
-          "Psychology of viral retention: pattern interrupts, sound cues",
-          "Editing commercial podcast clips and brand documentaries",
-          "Producing an outstanding personal video editor showreel"
-        ]
+        topics: []
       }
     ],
     projects: [
