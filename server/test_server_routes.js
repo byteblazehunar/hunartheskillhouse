@@ -15,6 +15,14 @@ assert.deepEqual(vercelConfig.rewrites[1], {
   destination: "/index.html"
 });
 assert.equal(vercelConfig.rewrites.length, 2, "unknown paths should reach Vercel's custom 404 document");
+assert.equal(
+  (vercelConfig.redirects || []).some((redirect) =>
+    redirect.has?.some(({ value }) => value === "www.hunar.courses") &&
+    redirect.destination === "https://hunar.courses/:path*"
+  ),
+  false,
+  "www must not redirect to the apex because Vercel canonicalizes the apex to www"
+);
 const apiDirectory = new URL("../api/", import.meta.url);
 await access(new URL("../api/index.js", import.meta.url));
 const apiFiles = await readdir(apiDirectory, { recursive: true });
