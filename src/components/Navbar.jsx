@@ -292,6 +292,7 @@ export default function Navbar({ onOpenDemo }) {
             }}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
+            aria-modal="true"
             aria-label="Mobile Navigation"
           >
             {navLinks.map((link) => {

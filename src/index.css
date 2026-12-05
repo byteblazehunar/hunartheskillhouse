@@ -173,6 +173,8 @@
 
 html {
   font-size: 16px;
+  scroll-padding-top: 96px;
+  overflow-x: clip;
 }
 
 /* ─── LENIS SMOOTH SCROLL INTEGRATION ───────────────────────────── */
@@ -984,10 +986,16 @@ select option:disabled {
     max-width: 760px;
   }
 
-  .hero-media,
-  .hero-founder-container,
-  .hero-founder-badge {
-    display: none !important;
+  .hero-media {
+    order: 2;
+    display: flex !important;
+    width: 100%;
+    max-width: 280px;
+    margin: 0 auto;
+  }
+
+  .hero-founder-container {
+    max-width: 280px;
   }
 }
 
@@ -1205,13 +1213,10 @@ img, video, iframe {
   max-width: 100%;
 }
 
-/* Prevent layout-breaking horizontal overflow */
-body {
-  overflow-x: hidden;
-}
-
+/* Clip accidental horizontal overflow without creating a nested vertical scroller. */
+body,
 .site-wrapper {
-  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Yellow brand system for the admin workspace. */
