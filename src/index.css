@@ -121,7 +121,7 @@
 :root {
   --font-heading: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'Space Grotesk', monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 /* ─── SPACING & LAYOUT TOKENS ─────────────────────────────────────── */
@@ -173,6 +173,8 @@
 
 html {
   font-size: 16px;
+  scroll-padding-top: 96px;
+  overflow-x: clip;
 }
 
 /* ─── LENIS SMOOTH SCROLL INTEGRATION ───────────────────────────── */
@@ -247,7 +249,7 @@ body {
 
 /* ═══════════════════════════════════════════════════════════════════
    TYPOGRAPHY HIERARCHY — Restrained, human, fluid
-   ═══════════════════════════════════════════════════════════════════ */
+   ═════���═════════════════════════════════════════════════════════════ */
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
   color: var(--color-text-primary);
@@ -731,8 +733,25 @@ select option:disabled {
    RESPONSIVE SCALING
    ═══════════════════════════════════════════════════════════════════ */
 @media (max-width: 768px) {
+  .mobile-menu-btn:focus-visible,
+  .desktop-nav a:focus-visible,
+  .hero-content .btn:focus-visible {
+    outline: 3px solid var(--color-brand);
+    outline-offset: 3px;
+  }
+
+  .hero-content .btn {
+    min-height: 48px;
+  }
+
   :root {
     --container-pad: 18px;
+  }
+
+  .container,
+  .container-wide,
+  .container-narrow {
+    max-width: 100%;
   }
 
   .section {
@@ -967,10 +986,16 @@ select option:disabled {
     max-width: 760px;
   }
 
-  .hero-media,
-  .hero-founder-container,
-  .hero-founder-badge {
-    display: none !important;
+  .hero-media {
+    order: 2;
+    display: flex !important;
+    width: 100%;
+    max-width: 280px;
+    margin: 0 auto;
+  }
+
+  .hero-founder-container {
+    max-width: 280px;
   }
 }
 
@@ -1091,9 +1116,61 @@ select option:disabled {
   }
 }
 
-/* --- Tables in portals --- */
+/* --- Blog reading experience --- */
+.blog-article-body p:first-child::first-letter {
+  float: left;
+  margin: 0.08em 0.12em 0 0;
+  color: var(--color-brand-text);
+  font-size: 3.7em;
+  font-weight: 800;
+  line-height: 0.8;
+}
+
+.blog-article-body p {
+  max-width: 70ch;
+  margin: 0;
+}
+
 @media (max-width: 640px) {
-  table {
+  .blog-article-body { gap: 18px !important; }
+  .blog-article-body p:first-child::first-letter { font-size: 3em; }
+}
+
+/* --- Portal navigation and data surfaces --- */
+.student-profile-summary { display: block; }
+@media (max-width: 540px) {
+  .student-profile-summary { display: none; }
+  .student-portal-header .container { gap: 10px !important; }
+}
+
+.portal-tab-list,
+[role="tablist"] {
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.portal-tab-list::-webkit-scrollbar,
+[role="tablist"]::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  [role="tablist"] {
+    gap: 4px !important;
+    margin-left: calc(var(--container-pad) * -1);
+    margin-right: calc(var(--container-pad) * -1);
+    padding-left: var(--container-pad) !important;
+    padding-right: var(--container-pad) !important;
+  }
+
+  [role="tablist"] button {
+    min-height: 46px;
+    padding: 10px 14px !important;
+    font-size: 0.78rem !important;
+  }
+
+  table { 
     font-size: 0.82rem;
   }
 
@@ -1136,19 +1213,101 @@ img, video, iframe {
   max-width: 100%;
 }
 
-/* Prevent layout-breaking horizontal overflow */
-body {
-  overflow-x: hidden;
+/* Clip accidental horizontal overflow without creating a nested vertical scroller. */
+body,
+.site-wrapper {
+  overflow-x: clip;
 }
 
-.site-wrapper {
-  overflow-x: hidden;
+/* Yellow brand system for the admin workspace. */
+.admin-control-center {
+  background-color: var(--color-bg) !important;
+  color: var(--color-text-primary) !important;
+}
+.admin-control-center .admin-sidebar,
+.admin-control-center .admin-sidebar > div:first-child {
+  background: var(--color-surface-secondary) !important;
+  border-color: var(--color-border) !important;
+}
+.admin-control-center header {
+  background: var(--nav-bg) !important;
+  border-color: var(--nav-border) !important;
+  backdrop-filter: blur(18px);
+}
+.admin-control-center .hunar-card,
+.admin-control-center [class*="card"] { border-color: var(--color-border); }
+.admin-control-center .admin-main-body { background: var(--color-bg); }
+.admin-control-center .admin-crm-welcome {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-dark-section-bg);
+  color: var(--color-dark-section-text);
+}
+.admin-control-center .admin-crm-welcome h2 {
+  color: var(--color-dark-section-text);
+  font-size: clamp(1.5rem, 3vw, 2.3rem);
+  margin: 8px 0;
+}
+.admin-control-center .admin-crm-welcome p { color: var(--color-dark-section-text); margin: 0; }
+.admin-control-center .crm-eyebrow { color: var(--color-brand); font-size: .72rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.admin-control-center .crm-address { color: var(--color-dark-section-text); font-size: .78rem; max-width: 320px; text-align: right; }
+@media(max-width:700px) {
+  .admin-control-center .admin-crm-welcome { align-items: flex-start; flex-direction: column; }
+  .admin-control-center .crm-address { text-align: left; }
+  .admin-control-center .admin-main-body { padding: 16px !important; }
+}
+
+.btn-primary { background-color: var(--color-brand); color: var(--color-brand-on); }
+.btn-primary:hover { background-color: var(--color-brand-hover); color: var(--color-brand-on); }
+.hunar-card:hover { border-color: var(--color-brand); }
+
+/* Editorial LMS landing hero: bold, yellow-accented, and responsive. */
+.hero-grid {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(28px, 5vw, 64px);
+  border: 1px solid var(--color-border);
+  border-radius: 20px;
+  background: var(--color-dark-section-bg);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-dark-section-text);
+}
+.hero-grid h1,
+.hero-grid h2,
+.hero-grid p { color: var(--color-dark-section-text) !important; }
+.hero-grid .eyebrow { color: var(--color-brand) !important; }
+.hero-grid .hero-founder-container img {
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-xl);
+}
+.hero-grid .btn-outline {
+  color: var(--color-dark-section-text);
+  border-color: var(--color-dark-section-text);
+}
+.hero-grid .btn-outline:hover { background: var(--color-brand-subtle-bg); }
+@media (max-width: 860px) {
+  .hero-grid { padding: clamp(24px, 6vw, 38px); }
+}
+
+/* Purposeful depth and crisp separators for the public course and story grids. */
+.course-grid > *, .featured-grid > *, .workshop-grid > * { min-width: 0; }
+.course-grid .hunar-card, .blog-card, .testimonial-card { border-radius: 14px; }
+.site-wrapper { background: var(--color-bg); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════
    SEO PRERENDER — Hidden from visual view, visible to crawlers
    (React replaces this on hydration; style ensures no flash)
-   ═══════════════════════════════════════════════════════════════════ */
+   ═════════════════════════════════════════════���═════════════════════ */
 .seo-prerender {
   position: absolute;
   width: 1px;
